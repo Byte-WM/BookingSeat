@@ -171,6 +171,9 @@ If `winget` isn't available (older Windows Server), install Node.js 22 LTS from 
 
 ## Fill the schedule
 
+**Quickest, on the cloud project:** paste `supabase/demo-data.sql` into the Supabase SQL Editor and run it. It fills Halls and Seats, 8 current films with 7 days of showtimes, and demo Bookings for the first Customers who have signed up (sign up one to three accounts on the site first). Safe to run again.
+
+
 An Admin schedules films at `/admin` → Create showtime. For a demo, this script fills the next seven days with TMDB's current Thai releases across the three Halls, through the same database rules:
 
 ```bash
