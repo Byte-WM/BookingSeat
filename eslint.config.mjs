@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The design kit is served as plain files and never edited (docs/ui-design.md).
+    "public/assets/**",
   ]),
 ]);
 
