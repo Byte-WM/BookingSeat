@@ -1,0 +1,29 @@
+# Never send secrets or local build output into the build context.
+.env*
+!.env.example
+*.pem
+node_modules
+.next
+out
+coverage
+tsconfig.tsbuildinfo
+
+# Not needed to build or run the site.
+.git
+.github
+.claude
+.scratch
+.taste-skill
+docs
+tests
+supabase
+scripts
+README.md
+CONTEXT.md
+AGENTS.md
+ecosystem.config.js
+Dockerfile
+docker-compose.yml
+.dockerignore
+docker
+.docker-win

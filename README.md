@@ -169,6 +169,82 @@ pm2-startup install
 
 If `winget` isn't available (older Windows Server), install Node.js 22 LTS from nodejs.org and Git from git-scm.com instead.
 
+## 4. Run in a container (Docker)
+
+The website packs into one image (`cinema`, about 315 MB) built from Next.js standalone output: Node 22 on Alpine, running as a non-root user on port 3000, with a health check. The database stays on Supabase Cloud, so the container holds only the website. It runs the same on any machine with Docker, including either EC2 VM, in place of the Node.js + pm2 steps above.
+
+1. Fill in the settings (the file is git-ignored):
+
+   ```bash
+   cp .env.docker.example .env.docker
+   ```
+
+   Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL` (the address people will open) and `TMDB_API_KEY`. `HOST_PORT` picks the port on the host (default 3000).
+
+2. Build and start it:
+
+   ```bash
+   docker compose --env-file .env.docker up -d --build
+   ```
+
+3. Open `http://localhost:3000` (or `http://<VM public IP>:3000`). `docker compose ps` should show the container as `healthy`.
+
+| Task | Command |
+|---|---|
+| See the logs | `docker compose logs -f web` |
+| Stop and remove | `docker compose --env-file .env.docker down` |
+| Rebuild after a code change or a `NEXT_PUBLIC_` change | `docker compose --env-file .env.docker up -d --build` |
+| Save the image to a file (to copy to another machine) | `docker save cinema:latest -o cinema.tar`, then `docker load -i cinema.tar` there |
+
+**Things to know:**
+
+- **`NEXT_PUBLIC_` values are build arguments.** They're baked into the image, so an image built for one address (say, the Windows VM's IP) shows that address in share links wherever it runs. Rebuild for each address.
+- **`TMDB_API_KEY` is never stored in the image.** It reaches the build as a BuildKit secret and the running container as an environment variable.
+- **Supabase must be reachable from inside the container.** `127.0.0.1` inside a container is the container itself, so for a local Supabase (`npx supabase start`) use `http://host.docker.internal:54321` as the URL.
+- On an EC2 VM, stop the pm2 copy first (`pm2 stop cinema`) or set `HOST_PORT` to another port, and allow that port in the Security Group.
+- The standalone output is switched on only inside the Docker build (`NEXT_OUTPUT=standalone` in `next.config.ts`), so `npm run build` + `pm2` work as before.
+
+### On Windows Server (Windows container)
+
+Windows Server runs **Windows** containers. The Linux image above needs WSL 2 / Hyper-V, which ordinary EC2 instances such as t3 don't support. So the Windows VM uses its own image (`cinema:windows`, defined in `docker/windows/`): Windows Server Core with Node.js 22 and the same standalone site. `docker/windows/build.ps1` builds the site on the server, gathers only the built output into `.docker-win\`, and builds the image from that folder.
+
+Run everything in **PowerShell as Administrator** over Remote Desktop.
+
+1. **Install Docker Engine** (Microsoft's script; it turns on the Containers feature and restarts the server):
+
+   ```powershell
+   Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/microsoft/Windows-Containers/Main/helpful_tools/Install-DockerCE/install-docker-ce.ps1" -OutFile install-docker-ce.ps1
+   .\install-docker-ce.ps1
+   ```
+
+   The server restarts and the RDP session drops. Reconnect: the script carries on by itself when you log in. Check that `docker version` shows `OS/Arch: windows/amd64` for both the client and the server.
+
+2. **Check the Windows version**: `cmd /c ver` showing build `26100` is Server 2025 → base image `ltsc2025` (the default); `20348` is Server 2022 → add `-WindowsTag ltsc2022` in step 5.
+3. **Free port 3000 and the memory** taken by the pm2 copy of the site: `pm2 stop cinema; pm2 save`.
+4. **Get this code and the settings.** `cd $HOME\BookingSeat; git pull`, and make sure `.env.production.local` holds the four variables (see [Environment variables](#environment-variables)).
+5. **Build the image** (the first build downloads Windows Server Core, a few GB, so allow 15 to 30 minutes):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File docker\windows\build.ps1
+   ```
+
+6. **Run it:**
+
+   ```powershell
+   docker run -d --name cinema -p 3000:3000 --restart unless-stopped --env-file .env.production.local cinema:windows
+   ```
+
+7. **Check it**: `docker ps` shows `cinema` as `(healthy)` after about a minute, then open `http://<VM public IP>:3000` from your own computer. The Security Group and the Windows Firewall rule for port 3000 from section 3 still apply. The Docker service starts with Windows and `--restart unless-stopped` brings the container back after a reboot.
+
+| Task | Command |
+|---|---|
+| Logs | `docker logs -f cinema` |
+| Update after `git pull` | `docker rm -f cinema`, run `build.ps1` again, then the `docker run` line |
+| Go back to pm2 | `docker rm -f cinema; pm2 start cinema; pm2 save` |
+| Free disk space | `docker image prune -f` |
+
+On a t3.micro (1 GiB), building the site is slow and can run the VM out of memory. If it does, give Windows a larger page file, or switch to t3.small (2 GiB) while you build and back afterwards (the public IP changes when you stop the instance, unless you use an Elastic IP). The image is large (Windows Server Core is several GB), so keep at least 15 GB free on `C:`.
+
 ## Fill the schedule
 
 **Quickest, on the cloud project:** paste `supabase/demo-data.sql` into the Supabase SQL Editor and run it. It fills Halls and Seats, 8 current films with 7 days of showtimes, and demo Bookings for the first Customers who have signed up (sign up one to three accounts on the site first). Safe to run again.
