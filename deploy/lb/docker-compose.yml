@@ -1,0 +1,21 @@
+# VM 1: load balancer. The only machine people reach from the internet.
+#   cp .env.example .env   (set WEB_HOST)
+#   docker compose up -d
+name: cinema-lb
+services:
+  lb:
+    image: nginx:1.30-alpine
+    environment:
+      WEB_HOST: ${WEB_HOST:?set it in .env}
+      # Fill in only WEB_HOST in the template; leave nginx's own $variables alone.
+      NGINX_ENVSUBST_FILTER: ^WEB_HOST$$
+    volumes:
+      - ./templates:/etc/nginx/templates:ro
+    ports:
+      - "80:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped

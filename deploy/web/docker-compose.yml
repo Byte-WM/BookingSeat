@@ -1,0 +1,35 @@
+# VM 2: the website, as two containers of the same image so the load balancer has something to balance.
+#   cp .env.example .env   (fill it in)
+#   docker compose build && docker compose up -d
+# NEXT_PUBLIC_* are baked in at build time: build again after changing them.
+name: cinema-web
+
+x-web: &web
+  image: cinema:latest
+  environment:
+    TMDB_API_KEY: ${TMDB_API_KEY:-}
+  restart: unless-stopped
+
+services:
+  web1:
+    <<: *web
+    # Only web1 builds. Both must run one build: Server Action ids differ between builds.
+    build:
+      context: ../..
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?set it in .env}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?set it in .env}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?set it in .env}
+      secrets:
+        - tmdb
+    ports:
+      - "3001:3000"
+  web2:
+    <<: *web
+    pull_policy: never
+    ports:
+      - "3002:3000"
+
+secrets:
+  tmdb:
+    environment: TMDB_API_KEY

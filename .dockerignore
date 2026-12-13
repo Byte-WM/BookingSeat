@@ -26,4 +26,5 @@ Dockerfile
 docker-compose.yml
 .dockerignore
 docker
+deploy
 .docker-win

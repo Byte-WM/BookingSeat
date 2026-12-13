@@ -245,6 +245,10 @@ Run everything in **PowerShell as Administrator** over Remote Desktop.
 
 On a t3.micro (1 GiB), building the site is slow and can run the VM out of memory. If it does, give Windows a larger page file, or switch to t3.small (2 GiB) while you build and back afterwards (the public IP changes when you stop the instance, unless you use an Elastic IP). The image is large (Windows Server Core is several GB), so keep at least 15 GB free on `C:`.
 
+## 5. Run on three VMs (load balancer, web app, self-hosted database)
+
+nginx on one VM, two copies of the website on a second, and self-hosted Supabase on a third, in place of Supabase Cloud. Files and the step-by-step guide (in Thai) are in [deploy/](deploy/README.md).
+
 ## Fill the schedule
 
 **Quickest, on the cloud project:** paste `supabase/demo-data.sql` into the Supabase SQL Editor and run it. It fills Halls and Seats, 8 current films with 7 days of showtimes, and demo Bookings for the first Customers who have signed up (sign up one to three accounts on the site first). Safe to run again.

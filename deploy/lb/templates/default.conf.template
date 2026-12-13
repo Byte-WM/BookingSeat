@@ -1,0 +1,49 @@
+# Round robin over the two web containers on the web VM. A container that fails twice is left out for 10 seconds.
+upstream cinema_web {
+    server ${WEB_HOST}:3001 max_fails=2 fail_timeout=10s;
+    server ${WEB_HOST}:3002 max_fails=2 fail_timeout=10s;
+    keepalive 32;
+}
+
+# "to=" shows which web container answered each request.
+log_format balanced '$remote_addr [$time_local] "$request" $status to=$upstream_addr time=$upstream_response_time';
+
+server {
+    listen 80 default_server;
+    server_name _;
+    server_tokens off;
+    access_log /var/log/nginx/access.log balanced;
+
+    # Sign-in cookies are large.
+    large_client_header_buffers 4 16k;
+    proxy_buffer_size 16k;
+    proxy_buffers 8 16k;
+    proxy_busy_buffers_size 32k;
+
+    # The load balancer's own health.
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location / {
+        proxy_pass http://cinema_web;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+
+        # Next.js Server Actions refuse a request whose Origin does not match this host.
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+
+        # Pages stream in parts: pass each part on at once.
+        proxy_buffering off;
+
+        # Try the other container on failure. nginx never resends a POST that was already sent, so nothing is booked twice.
+        proxy_connect_timeout 3s;
+        proxy_next_upstream error timeout http_502 http_503;
+        proxy_next_upstream_tries 2;
+    }
+}
